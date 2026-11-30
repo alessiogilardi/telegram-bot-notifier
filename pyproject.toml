@@ -1,6 +1,6 @@
 [project]
 name = "telegram-bot-notifier"
-version = "0.0.0"
+version = "0.1.0"
 description = "Minimal library to send Telegram messages"
 readme = "README.md"
 authors = [{ name = "Alessio Gilardi" }]
