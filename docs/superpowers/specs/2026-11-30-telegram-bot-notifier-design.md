@@ -150,8 +150,9 @@ In env: `TELEGRAM_CHAT_IDS=111,-222,-333:42`.
 
 - Un elemento diventa `Destination(chat_id: int, topic_id: int | None = None)`, immutabile.
 - `topic_id` deve essere positivo; chiavi sconosciute sono rifiutate.
-- La forma `chat:topic` vale in env. In YAML si usa la mappa: senza virgolette, PyYAML leggerebbe
-  `-333:42` come un unico numero in base 60. Il README lo segnala.
+- La forma `chat:topic` vale in env e in YAML. Il loader YAML della libreria non applica gli interi
+  in base 60 di YAML 1.1, che farebbero di `-333:42` un'altra chat (modifica successiva alla
+  revisione).
 - La sezione `retry` resta invariata.
 
 ## Invio
@@ -162,7 +163,9 @@ In env: `TELEGRAM_CHAT_IDS=111,-222,-333:42`.
   anche nel reinvio in testo semplice.
 - Il notifier asincrono si comporta come in `waste-calendar-bot`: invio concorrente, retry indipendente per
   destinazione, `NotificationError` se almeno una fallisce.
-- Log ed errori indicano una destinazione per posizione (`2/3`), mai per id.
+- Log ed errori indicano una destinazione per posizione (`2/3`), mai per id. Per gli errori di
+  Telegram i log riportano il motivo, con le sequenze simili a id mascherate (modifica successiva
+  alla revisione).
 - La libreria non tocca la configurazione dei logger. `httpx` a INFO scrive l'URL, quindi il token:
   il README chiede a chi la usa di tenere `httpx` e `httpcore` a WARNING (i due bot lo fanno già).
 

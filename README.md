@@ -45,8 +45,8 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-- Senza argomenti il notifier carica `BotConfig()`; si può anche passargli una config:
-  `TelegramNotifier(BotConfig(chat_ids=[-222]))`.
+- Senza argomenti il notifier carica `BotConfig()`; si può anche passargli una config (vedi
+  "Config dal codice").
 - Il testo è in HTML di Telegram (`<b>`, `<i>`, `<code>`...). Se Telegram rifiuta il markup, il
   messaggio viene reinviato come testo semplice.
 - Senza `with`, chiudere con `await tn.aclose()` (asincrono) o `tn.close()` (sincrono).
@@ -103,13 +103,24 @@ chat_ids:
 
 In env: `TELEGRAM_CHAT_IDS=111,-222,-333:42`.
 
-> **Attenzione:** in YAML un topic va scritto come mappa (o tra virgolette, `"-333:42"`).
-> Senza virgolette YAML legge `-333:42` come un unico numero in base 60, cioè un'altra chat.
+In YAML vale anche la forma breve `- -333:42`: questa libreria non applica la lettura in base 60
+di YAML 1.1, che ne farebbe il numero di un'altra chat. Altri strumenti che leggono lo stesso
+file potrebbero applicarla.
 
 - La sezione "General" si indica senza `topic_id`.
 - In una chat privata bisogna prima premere "Start" sul bot; in un gruppo il bot va aggiunto.
 - L'id di un topic è il numero centrale nel link a un suo messaggio
   (`https://t.me/c/<gruppo>/<topic>/<messaggio>`).
+
+### Config dal codice
+
+```python
+from telegram_bot_notifier import BotConfig, Destination, TelegramNotifier
+
+# Il token arriva dall'ambiente, che pyright non vede: da qui il commento.
+config = BotConfig(chat_ids=[Destination(chat_id=-222)])  # pyright: ignore[reportCallIssue]
+notifier = TelegramNotifier(config)
+```
 
 ## Errori
 
@@ -117,14 +128,15 @@ In env: `TELEGRAM_CHAT_IDS=111,-222,-333:42`.
 |---|---|
 | `ValidationError` (pydantic) | config non valida, o una voce di `to` non valida (non parte nulla) |
 | `ValueError` | nessuna destinazione |
-| `TypeError` | `to` è una stringa |
+| `TypeError` | `to` ha un tipo non previsto, per esempio una stringa |
 | `NotificationError` | l'invio è fallito per almeno una destinazione |
-| `RuntimeError` | classe sincrona già chiusa, o usata dentro un event loop |
+| `RuntimeError` | notifier già chiuso, o classe sincrona usata dentro un event loop |
 
 Gli errori transitori (rete, flood control, errori di Telegram) vengono ritentati per ogni
 destinazione, con backoff esponenziale; quelli permanenti (bot bloccato, chat inesistente) no.
 
-Log ed errori indicano una destinazione per posizione (`2/3`), mai per id.
+Log ed errori indicano una destinazione per posizione (`2/3`), mai per id. I log riportano anche
+il motivo dato da Telegram, con eventuali id mascherati.
 
 > **Token nei log:** a livello `INFO` o `DEBUG` le librerie `httpx` e `httpcore` scrivono l'URL
 > delle richieste, che contiene il token. La libreria non configura i logger: l'applicazione

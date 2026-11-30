@@ -20,7 +20,8 @@ Under `src/telegram_bot_notifier/`; the public API is what `__init__.py` exports
 
 - `config`: `BotConfig` (token, default destinations, retry), `Destination` (chat and optional
   topic; the only place that parses ids and `chat:topic` strings) and `RetryConfig`.
-- `base_config`: settings precedence, env / `.env` > `*.local.yaml` > committed YAML.
+- `base_config`: settings precedence, env / `.env` > `*.local.yaml` > committed YAML. Its YAML
+  loader drops base-60 integers so that `-333:42` stays a chat and topic.
 - `sender`: `sendMessage` over `httpx`, HTML with a plain-text fallback.
 - `notifier`: `TelegramNotifier`, all the delivery logic: destinations, concurrency, retry.
 - `sync`: `TelegramNotifierSync`, a thin wrapper running the async class on an `asyncio.Runner`.
