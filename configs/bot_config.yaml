@@ -1,0 +1,26 @@
+# Non-secret bot settings (BotConfig), committed to the repo.
+#
+# Machine-specific values go in configs/bot_config.local.yaml (git-ignored), which
+# overrides this file field by field. The default destinations go there, or in
+# TELEGRAM_CHAT_IDS=<chat>,<chat>:<topic>. They are optional: code can pass its own.
+#
+#   chat_ids:
+#     - <chat id>               # private chat
+#     - <negative chat id>      # group, or the "General" topic of a group with topics
+#     - chat_id: <negative id>  # one topic of a group
+#       topic_id: <topic id>
+#
+# Always write a topic as a mapping here: unquoted, YAML reads `<chat>:<topic>` as one
+# base-60 number, that is a different chat.
+#
+# Env vars override both files. The token (TELEGRAM_BOT_TOKEN) goes in the environment
+# or in .env only, never in YAML.
+
+# Retry for transient Telegram errors (network down, timeouts, flood control), per
+# destination, with exponential backoff: base, 2x base, 4x base... capped at max.
+# Permanent errors (bot blocked, chat not found...) are not retried.
+# Env override: TELEGRAM_RETRY__MAX_ATTEMPTS, TELEGRAM_RETRY__BASE_DELAY_SECONDS, ...
+retry:
+  max_attempts: 5          # total tries per destination (1 = never retry)
+  base_delay_seconds: 2.0  # wait before the first retry
+  max_delay_seconds: 60.0  # cap for a single wait
