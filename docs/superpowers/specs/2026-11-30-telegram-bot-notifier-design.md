@@ -1,6 +1,6 @@
 # telegram-bot-notifier: design
 
-Data: 2026-11-30. Stato: in attesa di approvazione.
+Data: 2026-11-30. Stato: approvato.
 
 Le voci marcate **(proposta)** sono scelte di chi ha scritto il documento, non richieste esplicite.
 
@@ -170,9 +170,9 @@ In env: `TELEGRAM_CHAT_IDS=111,-222,-333:42`.
 
 - uv con build backend `uv_build`, `.python-version` = `3.15`, `uv.lock` versionato.
 - ruff: riga 100, regole `E F I UP B SIM` dei due bot più `ASYNC C4 PT PTH RUF` **(proposta)**.
-- pyright: `pythonVersion = "3.15"`, strict su `src`, standard su `tests` e `scripts`.
+- pyright: `pythonVersion = "3.15"`, strict su `src`, standard su `tests`.
 - pytest e pytest-xdist; hook con prek (ruff, pyright, pytest al pre-push, blocco `Co-authored-by`).
-- GitHub Actions: `uv sync --locked` e gli stessi hook del pre-push.
+- GitHub Actions: resta il `ci.yml` del setup delle release (lock, ruff, pyright, pytest, build).
 - `README.md` in italiano, `CLAUDE.md`, codice e docstring in inglese.
 - `example.env`, `configs/bot_config.yaml` con i soli default.
 
