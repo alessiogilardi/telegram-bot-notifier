@@ -20,6 +20,7 @@ dev = [
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2.0",
     "pytest-xdist>=3.8.0",
+    "pywire",
     "ruff>=0.17.6",
 ]
 
@@ -85,3 +86,6 @@ template_dir = "templates"
 
 [tool.semantic_release.changelog.default_templates]
 changelog_file = "CHANGELOG.md"
+
+[tool.uv.sources]
+pywire = { git = "https://github.com/alessiogilardi/pywire.git", tag = "v0.10.0" }

@@ -307,6 +307,11 @@ wheels = [
 ]
 
 [[package]]
+name = "pywire"
+version = "0.10.0"
+source = { git = "https://github.com/alessiogilardi/pywire.git?tag=v0.10.0#839972fbd771cb49604356e86b1eef4e6d323831" }
+
+[[package]]
 name = "pyyaml"
 version = "6.0.4"
 source = { registry = "https://pypi.org/simple" }
@@ -372,6 +377,7 @@ dev = [
     { name = "pyright", extra = ["nodejs"] },
     { name = "pytest" },
     { name = "pytest-xdist" },
+    { name = "pywire" },
     { name = "ruff" },
 ]
 
@@ -387,6 +393,7 @@ dev = [
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "pywire", git = "https://github.com/alessiogilardi/pywire.git?tag=v0.10.0" },
     { name = "ruff", specifier = ">=0.17.6" },
 ]
 
