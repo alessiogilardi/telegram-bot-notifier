@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Self
 
@@ -10,7 +11,8 @@ class TelegramNotifierSync:
     """`TelegramNotifier` for code that does not use asyncio: `with` and a blocking `send`.
 
     It runs an async notifier on an event loop of its own, kept across sends so that HTTP
-    connections are reused. It cannot be used from inside a running event loop.
+    connections are reused. It cannot be used from inside a running event loop. Threads can
+    share an instance: their sends run one at a time.
 
     Use it as `with`, or call `close` once when done.
     """
@@ -24,6 +26,7 @@ class TelegramNotifierSync:
         self._notifier = TelegramNotifier(config, sender, sleep)
         self._runner = asyncio.Runner()
         self._closed = False
+        self._lock = threading.Lock()  # an event loop runs one call at a time
 
     def send(
         self,
@@ -35,21 +38,23 @@ class TelegramNotifierSync:
         Raises:
             RuntimeError: the notifier is closed, or an event loop is running.
         """
-        if self._closed:
-            raise RuntimeError("the notifier is closed")
         _require_no_running_loop()
-        self._runner.run(self._notifier.send(text, to))
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("the notifier is closed")
+            self._runner.run(self._notifier.send(text, to))
 
     def close(self) -> None:
         """Releases the HTTP connections and the event loop. Safe to call twice."""
-        if self._closed:
-            return
-        _require_no_running_loop()
-        self._closed = True
-        try:
-            self._runner.run(self._notifier.aclose())
-        finally:
-            self._runner.close()
+        with self._lock:
+            if self._closed:
+                return
+            _require_no_running_loop()
+            self._closed = True
+            try:
+                self._runner.run(self._notifier.aclose())
+            finally:
+                self._runner.close()
 
     def __enter__(self) -> Self:
         return self

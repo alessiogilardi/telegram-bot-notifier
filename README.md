@@ -52,6 +52,8 @@ asyncio.run(main())
 - Senza `with`, chiudere con `await tn.aclose()` (asincrono) o `tn.close()` (sincrono).
 - `TelegramNotifierSync` non funziona dentro un event loop attivo (per esempio in una route
   `async`): lì si usa `TelegramNotifier`.
+- Un `TelegramNotifierSync` si può condividere tra thread: gli invii avvengono uno alla volta,
+  quindi un invio in attesa di un retry fa aspettare anche gli altri.
 
 ## Cosa e dove
 

@@ -1,6 +1,7 @@
 # pyright: reportCallIssue=false, reportArgumentType=false
 # pydantic-settings fills the fields from env/YAML, which pyright cannot see.
 import asyncio
+import threading
 
 import pytest
 from fakes import FakeSender, SleepRecorder
@@ -106,3 +107,32 @@ def test_inside_a_running_loop_it_points_to_the_async_class() -> None:
         asyncio.run(scenario())
 
     assert sender.delivered == []
+
+
+class SlowSender(FakeSender):
+    async def send_message(self, chat_id: int, text: str, topic_id: int | None = None) -> None:
+        await asyncio.sleep(0.05)
+        await super().send_message(chat_id, text, topic_id)
+
+
+def test_threads_can_share_one_notifier() -> None:
+    sender = SlowSender()
+    errors: list[Exception] = []
+
+    with make_notifier(sender) as notifier:
+
+        def send(text: str) -> None:
+            try:
+                notifier.send(text)
+            except Exception as error:
+                errors.append(error)
+
+        # No warm-up send: the first sends race on the creation of the event loop too.
+        threads = [threading.Thread(target=send, args=(str(n),)) for n in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+    assert errors == []
+    assert sorted(text for _, text, _ in sender.delivered) == ["0", "1", "2", "3"]
