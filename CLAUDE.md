@@ -1,5 +1,46 @@
 # CLAUDE.md
 
+Library that sends Telegram messages to chats, groups and group topics. `README.md` (in
+Italian) is the user reference; the design is in
+`docs/superpowers/specs/2026-11-30-telegram-bot-notifier-design.md`.
+
+## Commands
+
+```bash
+uv sync && uv run prek install                    # setup, git hooks included
+uv run pytest                                     # all tests
+uv run pytest tests/test_notifier.py -k <name>    # single test
+uv run ruff check && uv run ruff format --check && uv run pyright
+uv run prek run --all-files --stage pre-push      # every local hook
+```
+
+## Architecture
+
+Under `src/telegram_bot_notifier/`; the public API is what `__init__.py` exports.
+
+- `config`: `BotConfig` (token, default destinations, retry), `Destination` (chat and optional
+  topic; the only place that parses ids and `chat:topic` strings) and `RetryConfig`.
+- `base_config`: settings precedence, env / `.env` > `*.local.yaml` > committed YAML.
+- `sender`: `sendMessage` over `httpx`, HTML with a plain-text fallback.
+- `notifier`: `TelegramNotifier`, all the delivery logic: destinations, concurrency, retry.
+- `sync`: `TelegramNotifierSync`, a thin wrapper running the async class on an `asyncio.Runner`.
+- `exceptions`: `NotificationError`.
+
+## Invariants
+
+- The token and chat ids never reach logs, errors or tracked files: httpx errors are not
+  chained, destinations are named by position, validation errors hide their input, and
+  `tests/test_repo_hygiene.py` rejects id-like numbers. The repository is meant to be public.
+- No logging setup in the library, and no dependency on pywire (a development dependency,
+  used only to test the wiring documented in the README).
+- A message never disappears silently: no destination is an error.
+
+## Conventions
+
+- Python 3.15, line length 100, pyright strict on `src`.
+- Code, docstrings and logs in English; README in Italian.
+- Commits carry no `Co-authored-by` trailer (the `commit-msg` hook rejects it).
+
 ## Releases
 
 A push to `main` is the release. `.github/workflows/release.yml` runs CI, then Python Semantic

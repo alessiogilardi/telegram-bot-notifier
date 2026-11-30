@@ -1,12 +1,176 @@
 # telegram-bot-notifier
 
-Libreria minimale per inviare messaggi Telegram. In costruzione: per ora il repo contiene lo
-scheletro del progetto e la pipeline di release.
+Libreria minimale per inviare messaggi Telegram a chat private, gruppi e topic dei gruppi, con
+interfaccia sincrona e asincrona. Richiede Python 3.15. Solo invio: non riceve messaggi.
+
+## Installazione
+
+Nel `pyproject.toml` del progetto che la usa:
+
+```toml
+[project]
+dependencies = ["telegram-bot-notifier"]
+
+[tool.uv.sources]
+telegram-bot-notifier = { git = "https://github.com/alessiogilardi/telegram-bot-notifier.git", tag = "v0.1.0" }
+```
+
+Serve un tag di release esistente e un repository leggibile da chi installa (pubblico, oppure
+con credenziali git).
+
+## Uso
+
+Sincrono, per script e codice senza asyncio:
+
+```python
+from telegram_bot_notifier import TelegramNotifierSync
+
+with TelegramNotifierSync() as tn:
+    tn.send("<b>Backup</b> finito")
+```
+
+Asincrono:
+
+```python
+import asyncio
+
+from telegram_bot_notifier import TelegramNotifier
+
+
+async def main() -> None:
+    async with TelegramNotifier() as tn:
+        await tn.send("<b>Backup</b> finito")
+
+
+asyncio.run(main())
+```
+
+- Senza argomenti il notifier carica `BotConfig()`; si può anche passargli una config:
+  `TelegramNotifier(BotConfig(chat_ids=[-222]))`.
+- Il testo è in HTML di Telegram (`<b>`, `<i>`, `<code>`...). Se Telegram rifiuta il markup, il
+  messaggio viene reinviato come testo semplice.
+- Senza `with`, chiudere con `await tn.aclose()` (asincrono) o `tn.close()` (sincrono).
+- `TelegramNotifierSync` non funziona dentro un event loop attivo (per esempio in una route
+  `async`): lì si usa `TelegramNotifier`.
+
+## Cosa e dove
+
+Chi usa la libreria sceglie il testo e, se vuole, la destinazione di ogni invio:
+
+```python
+from telegram_bot_notifier import Destination, TelegramNotifierSync
+
+topic = Destination(chat_id=-333, topic_id=42)
+
+with TelegramNotifierSync() as tn:
+    tn.send("alle chat configurate")
+    tn.send("a una chat o a un gruppo", to=-222)
+    tn.send("a un topic", to=topic)
+    tn.send("a più destinazioni", to=[111, topic])
+```
+
+`to` sostituisce, per quell'invio, le destinazioni della config.
+
+## Configurazione
+
+Precedenza: variabili d'ambiente `TELEGRAM_*` (o `.env`) >
+`configs/bot_config.local.yaml` > `configs/bot_config.yaml`. I percorsi sono relativi alla
+directory di lavoro, e i file sono quelli del progetto che usa la libreria. `example.env` e
+`configs/bot_config.yaml` di questo repo sono esempi da copiare.
+
+| Impostazione | Env | Default |
+|---|---|---|
+| `bot_token` (obbligatorio, solo in env o `.env`) | `TELEGRAM_BOT_TOKEN` | - |
+| `chat_ids` (facoltativo) | `TELEGRAM_CHAT_IDS` | nessuna destinazione |
+| `retry.max_attempts` | `TELEGRAM_RETRY__MAX_ATTEMPTS` | 5 |
+| `retry.base_delay_seconds` | `TELEGRAM_RETRY__BASE_DELAY_SECONDS` | 2.0 |
+| `retry.max_delay_seconds` | `TELEGRAM_RETRY__MAX_DELAY_SECONDS` | 60.0 |
+
+`chat_ids` è facoltativo: un'applicazione che scrive sempre alle chat configurate deve
+controllare all'avvio che non sia vuoto, altrimenti l'errore arriva al primo invio.
+
+### Chat, gruppi e topic
+
+```yaml
+chat_ids:
+  - 111                     # chat privata
+  - -222                    # gruppo, o la sezione "General" di un gruppo con topic
+  - chat_id: -333           # un topic di un gruppo
+    topic_id: 42
+```
+
+In env: `TELEGRAM_CHAT_IDS=111,-222,-333:42`.
+
+> **Attenzione:** in YAML un topic va scritto come mappa (o tra virgolette, `"-333:42"`).
+> Senza virgolette YAML legge `-333:42` come un unico numero in base 60, cioè un'altra chat.
+
+- La sezione "General" si indica senza `topic_id`.
+- In una chat privata bisogna prima premere "Start" sul bot; in un gruppo il bot va aggiunto.
+- L'id di un topic è il numero centrale nel link a un suo messaggio
+  (`https://t.me/c/<gruppo>/<topic>/<messaggio>`).
+
+## Errori
+
+| Eccezione | Quando |
+|---|---|
+| `ValidationError` (pydantic) | config non valida, o una voce di `to` non valida (non parte nulla) |
+| `ValueError` | nessuna destinazione |
+| `TypeError` | `to` è una stringa |
+| `NotificationError` | l'invio è fallito per almeno una destinazione |
+| `RuntimeError` | classe sincrona già chiusa, o usata dentro un event loop |
+
+Gli errori transitori (rete, flood control, errori di Telegram) vengono ritentati per ogni
+destinazione, con backoff esponenziale; quelli permanenti (bot bloccato, chat inesistente) no.
+
+Log ed errori indicano una destinazione per posizione (`2/3`), mai per id.
+
+> **Token nei log:** a livello `INFO` o `DEBUG` le librerie `httpx` e `httpcore` scrivono l'URL
+> delle richieste, che contiene il token. La libreria non configura i logger: l'applicazione
+> deve tenerli almeno a `WARNING`.
+>
+> ```python
+> import logging
+>
+> for name in ("httpx", "httpcore"):
+>     logging.getLogger(name).setLevel(logging.WARNING)
+> ```
+
+## Con pywire
+
+La libreria non dipende da [pywire](https://github.com/alessiogilardi/pywire); il cablaggio sta
+nell'applicazione:
+
+```python
+import asyncio
+
+from pywire import Container
+from telegram_bot_notifier import BotConfig, TelegramNotifier
+
+container = Container()
+container.register(BotConfig)
+container.register_async_resource(
+    TelegramNotifier, lambda: TelegramNotifier(container.resolve(BotConfig))
+)
+
+
+async def main() -> None:
+    async with container.lifespan():  # con FastAPI: pywire_lifespan
+        await container.resolve(TelegramNotifier).send("ciao")
+
+
+asyncio.run(main())
+```
+
+- Si può usare come chiave un `Protocol` dell'applicazione al posto di `TelegramNotifier`.
+- Il notifier, e ciò che dipende da lui, si risolve solo dopo l'avvio del container.
+- `register(TelegramNotifier)` e `@async_component` non sono utilizzabili: il costruttore non
+  usa `Autowired`.
 
 ## Sviluppo
 
 ```bash
 uv sync
+uv run prek install   # hook git
 uv run ruff check
 uv run ruff format --check
 uv run pyright
