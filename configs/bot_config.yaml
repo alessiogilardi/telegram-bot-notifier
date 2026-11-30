@@ -10,8 +10,8 @@
 #     - chat_id: <negative id>  # one topic of a group
 #       topic_id: <topic id>
 #
-# Always write a topic as a mapping here: unquoted, YAML reads `<chat>:<topic>` as one
-# base-60 number, that is a different chat.
+# `- <negative id>:<topic id>` works too (the library does not read it as a YAML 1.1
+# base-60 number).
 #
 # Env vars override both files. The token (TELEGRAM_BOT_TOKEN) goes in the environment
 # or in .env only, never in YAML.

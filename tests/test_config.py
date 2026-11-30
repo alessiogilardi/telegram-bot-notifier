@@ -287,3 +287,31 @@ def test_backoff_doubles_and_is_capped() -> None:
 
     assert [capped.backoff(attempt) for attempt in (1, 2, 3)] == [10, 15, 15]
     assert [RetryConfig().backoff(attempt) for attempt in (1, 2, 3)] == [2, 4, 8]
+
+
+def test_empty_token_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+
+    with pytest.raises(ValidationError):
+        BotConfig()
+
+
+def test_unquoted_chat_colon_topic_in_yaml_is_a_topic(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Plain YAML 1.1 would read these as base-60 numbers, that is as other chats.
+    token_env(monkeypatch)
+    write_yaml("chat_ids:\n  - -333:42\n  - 111:7\n")
+
+    assert BotConfig().chat_ids == [
+        Destination(chat_id=-333, topic_id=42),
+        Destination(chat_id=111, topic_id=7),
+    ]
+
+
+def test_a_boolean_is_not_a_chat(monkeypatch: pytest.MonkeyPatch) -> None:
+    token_env(monkeypatch)
+    write_yaml("chat_ids: [true]\n")
+
+    with pytest.raises(ValidationError):
+        BotConfig()
+    with pytest.raises(ValidationError):
+        Destination.model_validate(True)

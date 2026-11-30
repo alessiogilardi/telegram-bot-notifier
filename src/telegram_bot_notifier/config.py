@@ -22,6 +22,8 @@ class Destination(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _from_shorthand(cls, value: Any) -> Any:
+        if isinstance(value, bool):  # an `int` to Python: `true` would mean chat 1
+            raise ValueError("a chat id is a number, not a boolean")
         if isinstance(value, int):
             return {"chat_id": value}
         if isinstance(value, str):
@@ -69,7 +71,7 @@ class BotConfig(BaseConfig):
         hide_input_in_errors=True,
     )
 
-    bot_token: SecretStr
+    bot_token: SecretStr = Field(min_length=1)
     chat_ids: Annotated[list[Destination], NoDecode, Field(default_factory=list[Destination])]
     """Default destinations of a notification, may be empty.
 
