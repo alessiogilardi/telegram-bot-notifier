@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local config overrides (machine-specific, may hold private ids)
+configs/*.local.yaml
+
+# Environment files (keep the example)
+.env.*
+!example.env

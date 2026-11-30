@@ -5,7 +5,10 @@ description = "Minimal library to send Telegram messages"
 readme = "README.md"
 authors = [{ name = "Alessio Gilardi" }]
 requires-python = ">=3.15"
-dependencies = []
+dependencies = [
+    "httpx>=0.28.1",
+    "pydantic-settings[yaml]>=2.16.3",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
@@ -13,8 +16,10 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "prek>=0.5.11",
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
 ]
 
