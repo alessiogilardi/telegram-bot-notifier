@@ -350,3 +350,82 @@ def test_delivers_through_the_real_sender(fake_telegram: str) -> None:
             await notifier.send("hello")
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("to", [True, {"chat_id": 5}, 2.0, bytearray(b"22")])
+def test_an_unsupported_destination_type_is_rejected(to: object) -> None:
+    sender = FakeSender()
+    notifier = make_notifier(sender, [111])
+
+    with pytest.raises(TypeError, match="`to` takes"):
+        asyncio.run(notifier.send("hello", to=to))
+
+    assert sender.delivered == []
+
+
+def test_a_boolean_inside_to_stops_everything() -> None:
+    sender = FakeSender()
+    notifier = make_notifier(sender)
+
+    with pytest.raises(ValidationError):
+        asyncio.run(notifier.send("hello", to=[111, True]))
+
+    assert sender.delivered == []
+
+
+def test_logs_say_why_telegram_refused_without_naming_the_chat(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reason = "telegram answered 400: message thread not found in -100222"
+    sender = FakeSender(script={1: [transient(reason)]}, failing={2: permanent(reason)})
+    notifier = make_notifier(sender, [1, 2])
+
+    with pytest.raises(NotificationError):
+        asyncio.run(notifier.send("hello"))
+
+    failures = [m for m in caplog.messages if m.startswith("telegram send failed")]
+    assert len(failures) == 2
+    assert all("400: message thread not found in <id>" in m for m in failures)
+    assert "100222" not in "\n".join(caplog.messages)
+
+
+def test_logs_name_only_the_type_of_other_errors(caplog: pytest.LogCaptureFixture) -> None:
+    notifier = make_notifier(FakeSender(failing={1: RuntimeError("secret detail")}), [1])
+
+    with pytest.raises(NotificationError):
+        asyncio.run(notifier.send("hello"))
+
+    assert "error=RuntimeError" in caplog.text
+    assert "secret detail" not in caplog.text
+
+
+def test_send_after_aclose_is_an_error() -> None:
+    sender = FakeSender()
+    notifier = make_notifier(sender, [1])
+
+    async def scenario() -> None:
+        await notifier.aclose()
+        await notifier.send("hello")
+
+    with pytest.raises(RuntimeError, match="closed"):
+        asyncio.run(scenario())
+
+    assert sender.delivered == []
+
+
+def test_aclose_closes_the_sender_only_once() -> None:
+    closes: list[None] = []
+
+    class CloseCounter(FakeSender):
+        async def aclose(self) -> None:
+            closes.append(None)
+
+    notifier = make_notifier(CloseCounter(), [1])
+
+    async def scenario() -> None:
+        await notifier.aclose()
+        await notifier.aclose()
+
+    asyncio.run(scenario())
+
+    assert len(closes) == 1

@@ -1,14 +1,18 @@
 import asyncio
 import logging
+import re
 import time
-from collections.abc import Awaitable, Callable, Sequence
-from typing import Protocol, Self
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from typing import Protocol, Self, cast
 
 from telegram_bot_notifier.config import BotConfig, Destination
 from telegram_bot_notifier.exceptions import NotificationError
 from telegram_bot_notifier.sender import TelegramHttpxSender, TelegramSendError
 
 logger = logging.getLogger(__name__)
+
+# Long enough to be a chat id; HTTP statuses and waits are shorter.
+_ID_LIKE = re.compile(r"-?\d{5,}")
 
 
 class MessageSender(Protocol):
@@ -26,6 +30,29 @@ def _is_transient(error: Exception) -> bool:
 
 def _retry_after_seconds(error: Exception) -> float:
     return error.retry_after if isinstance(error, TelegramSendError) else 0.0
+
+
+def _describe(error: Exception) -> str:
+    """What a log may say about a failure.
+
+    Only the type of an unknown error: library messages may embed the bot URL/token. A
+    `TelegramSendError` never does, so it also says why, with anything like an id masked.
+    """
+    if isinstance(error, TelegramSendError):
+        return f"{type(error).__name__} ({_ID_LIKE.sub('<id>', str(error))})"
+    return type(error).__name__
+
+
+def _items(to: object) -> list[object]:
+    """`to` as a list of destinations still to be validated."""
+    if isinstance(to, int | Destination) and not isinstance(to, bool):
+        return [to]
+    # Strings, bytes and mappings are iterable too: "222" must not become three sends to chat 2.
+    if isinstance(to, Iterable) and not isinstance(
+        to, str | bytes | bytearray | memoryview | Mapping
+    ):
+        return list(cast("Iterable[object]", to))
+    raise TypeError("`to` takes a chat id, a Destination or a list of them")
 
 
 class TelegramNotifier:
@@ -53,9 +80,13 @@ class TelegramNotifier:
             else TelegramHttpxSender(self.config.bot_token.get_secret_value())
         )
         self._sleep = sleep
+        self._closed = False
 
     async def aclose(self) -> None:
-        """Releases the HTTP connections of the Telegram client (call once, at shutdown)."""
+        """Releases the HTTP connections of the Telegram client. Safe to call twice."""
+        if self._closed:
+            return
+        self._closed = True
         await self._sender.aclose()
 
     async def __aenter__(self) -> Self:
@@ -73,9 +104,12 @@ class TelegramNotifier:
 
         Raises:
             ValueError: there is no destination, or one in `to` is invalid (nothing is sent).
-            TypeError: `to` is a string (nothing is sent).
+            TypeError: `to` is of an unsupported type, a string included (nothing is sent).
+            RuntimeError: the notifier is closed.
             NotificationError: delivery failed for at least one destination.
         """
+        if self._closed:
+            raise RuntimeError("the notifier is closed")
         destinations = self._destinations(to)
         total = len(destinations)
         labels = [f"{position}/{total}" for position in range(1, total + 1)]
@@ -89,8 +123,7 @@ class TelegramNotifier:
         failed: list[str] = []
         for label, result in zip(labels, results, strict=True):
             if isinstance(result, Exception):
-                # Log the exception type only: library messages may embed the bot URL/token.
-                logger.error("telegram send failed chat=%s error=%s", label, type(result).__name__)
+                logger.error("telegram send failed chat=%s error=%s", label, _describe(result))
                 failed.append(label)
             elif isinstance(result, BaseException):
                 raise result  # cancellation etc.: never swallow
@@ -100,14 +133,10 @@ class TelegramNotifier:
     def _destinations(
         self, to: int | Destination | Sequence[int | Destination] | None
     ) -> list[Destination]:
-        if isinstance(to, str | bytes):
-            # A string is a sequence too: "222" must not become three sends to chat 2.
-            raise TypeError("`to` takes a chat id, a Destination or a list of them, not a string")
         if to is None:
             destinations = self.config.chat_ids
         else:
-            items = [to] if isinstance(to, int | Destination) else to
-            destinations = [Destination.model_validate(item) for item in items]
+            destinations = [Destination.model_validate(item) for item in _items(to)]
         if not destinations:
             raise ValueError("no destination: pass `to` or configure `chat_ids`")
         return destinations
@@ -135,7 +164,7 @@ class TelegramNotifier:
                     label,
                     attempt,
                     retry.max_attempts,
-                    type(error).__name__,
+                    _describe(error),
                     delay,
                 )
                 await self._sleep(delay)
