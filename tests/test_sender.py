@@ -208,3 +208,26 @@ def test_plain_text_resend_keeps_the_topic() -> None:
     asyncio.run(make_sender(handler).send_message(-333, "<b>broken", topic_id=42))
 
     assert bodies[1] == {"chat_id": -333, "text": "<b>broken", "message_thread_id": 42}
+
+
+def test_an_empty_token_does_not_garble_the_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return telegram_error(404, "Not Found")
+
+    sender = TelegramHttpxSender("", transport=httpx.MockTransport(handler))
+
+    with pytest.raises(TelegramSendError) as excinfo:
+        asyncio.run(sender.send_message(1, "hello"))
+
+    assert str(excinfo.value) == "telegram answered 404: Not Found"
+
+
+def test_a_network_error_keeps_no_reference_to_the_httpx_error() -> None:
+    # The httpx exception holds the request, hence the URL with the token.
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"cannot reach {request.url}")
+
+    with pytest.raises(TelegramSendError) as excinfo:
+        send(handler)
+
+    assert excinfo.value.__context__ is None

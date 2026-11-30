@@ -50,6 +50,8 @@ class TelegramHttpxSender:
         payload: dict[str, Any] = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
         if topic_id is not None:
             payload["message_thread_id"] = topic_id
+        response: httpx.Response | None = None
+        network_error = ""
         try:
             response = await self._client.post(self._url, json=payload)
             if response.status_code == _BAD_REQUEST and _CANT_PARSE in _read_error(response)[0]:
@@ -57,15 +59,17 @@ class TelegramHttpxSender:
                 del payload["parse_mode"]
                 response = await self._client.post(self._url, json=payload)
         except httpx.TransportError as error:
-            # `from None`: httpx errors may embed the URL, hence the token.
-            raise TelegramSendError(
-                f"network error: {type(error).__name__}", transient=True
-            ) from None
+            response, network_error = None, type(error).__name__
+        if response is None:
+            # Raised outside the `except`: httpx errors hold the request, hence the token,
+            # and must not stay reachable from ours.
+            raise TelegramSendError(f"network error: {network_error}", transient=True) from None
         if response.is_success:
             return
         description, retry_after = _read_error(response)
         message = f"telegram answered {response.status_code}: {description}"
-        message = message.replace(self._token, "<redacted>")  # in case a proxy echoes the URL
+        if self._token:  # replacing "" would insert the mark between all the characters
+            message = message.replace(self._token, "<redacted>")  # a proxy may echo the URL
         transient = response.status_code == _TOO_MANY_REQUESTS or response.is_server_error
         raise TelegramSendError(message, transient=transient, retry_after=retry_after) from None
 
